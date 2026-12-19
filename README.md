@@ -3,23 +3,23 @@
 ![Development status](https://img.shields.io/badge/status-alpha-orange)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 
-Suppose you have a project review tomorrow. You prepared the presentation last week. Finance has since revised the forecast in a spreadsheet and the number on slide 7 is out of date. Who goes back to check the presentation every time somebody changes the spreadsheet?
+Suppose you have a project review tomorrow. You prepared the presentation last week. Finance has since revised the forecast in a spreadsheet and the number on slide 2 is out of date. Who goes back to check the presentation every time somebody changes the spreadsheet?
 
-OpenCortex aims to do that work in the background. It should find the affected slide, show you the old and new figures with their sources, and prepare the edit before the meeting. You decide whether it can suggest the change, ask for approval or apply it automatically.
+OpenCortex checks the figure in the background. You tell it which field and slide to watch. When the figure changes, it shows you the old and new values, the evidence and the proposed edit before the meeting. You decide whether it can suggest the change, ask for approval or apply it automatically.
 
-[Try the alpha](#try-the-alpha) · [Design](#design) · [Implementation plan](#implementation-plan) · [Credits](#credits-and-licensing)
+[Run the demo](#run-the-demo) · [Install](#try-the-alpha) · [Design](#design) · [Implementation plan](#implementation-plan) · [Credits](#credits-and-licensing)
 
 ## What works today
 
-The local alpha (0.1.0a2) reads files and SQLite tables, extracts facts from fields, checks their evidence and stores the graph in SQLite. You can ask what applied on a given date and what the team had learned by then. Each answer links back to a source snapshot.
+The local alpha (0.1.0a3) reads files and SQLite tables, extracts facts from fields, checks their evidence and stores the graph in SQLite. You can ask what applied on a given date and what the team had learned by then. Each answer links back to a source snapshot.
 
-Phases 0 through 3 work locally. The next milestone connects those facts to a meeting and a document in progress. The meeting and slide example above describes the planned workflow.
+Two workflows run on a CPU using explicit rules. One checks a PowerPoint figure against a project forecast. The other checks whether a public trial record has been updated since a portfolio review. Both use the same journal, graph, workflow controls and decision history. All comparisons and edits are deterministic. The alpha runs without a language model, API key or GPU.
 
 ## Design
 
 A spreadsheet holds the forecast, a CRM tracks the account history and a calendar sets the next review date. A team connects these sources once and chooses which workflows to enable. Each workflow specifies what it can read, where it can make changes and who approves them.
 
-The first layer is a self-hosted, industry-independent engine. The second layer will add industry-specific definitions, connectors, decision rules and evaluation cases. Pharmaceutical commercial intelligence will be the first application. The core should also work for a finance, operations or engineering team without changing its data model for each industry.
+The first layer is a self-hosted, industry-independent engine. The second layer adds the definitions, data sources and rules for a particular industry. The first example is [a pharmaceutical portfolio watchlist](#portfolio-watchlist).
 
 ### How a change becomes an action
 
@@ -60,7 +60,7 @@ flowchart TD
 
 ### What the user controls
 
-The planned workflow catalogue lets a team enable each task independently. Connecting a source grants no automatic permission to edit it. Each workflow specifies its trigger, readable sources, permitted destinations, allowed actions, reviewer, budget and pause switch. These are example configurations.
+The local operator enables each task independently in `workflows.json`. Presentation maintenance and the trial watchlist run today. The table also includes examples of how other workflows could use the same controls.
 
 | Workflow | Trigger | Proposed result | Example setting |
 |---|---|---|---|
@@ -80,36 +80,98 @@ The planned workflow catalogue lets a team enable each task independently. Conne
 | 1 | Connector interface, folder and SQLite readers, polling and durable change history | Detect corrections, creations and deletions, recover from a failed scan and replay after restart | Available locally |
 | 2 | Automatic extraction and persistent graph storage | Consume journal entries, validate claims and rebuild the same graph after a restart without duplicate facts | Available locally |
 | 3 | Temporal graph | Answer both “What was true on Tuesday?” and “What did we know on Tuesday?” after a late correction | Available locally |
-| 4 | Live work context and scheduled events | Connect a changed figure to an active document and a future meeting within the user's permissions | Next |
-| 5 | Agent runs, tools and isolated workspaces | Resume an interrupted investigation within its budget and retain its evidence | Planned |
-| 6 | Configurable workflow catalogue | Enable one workflow, disable another and verify their access and approval rules independently | Planned |
-| 7 | Proactive intervention | Surface relevant changes without prompting and suppress duplicates and immaterial updates | Planned |
-| 8 | Document editing and write-back | Apply an approved edit once, verify it, preserve surrounding content and reject stale approvals | Planned |
-| 9 | Feedback and evaluation | Replay accepted, edited and dismissed suggestions and measure relevance, missed changes, cost and time saved | Planned |
-| 10 | Pharmaceutical application | Link a public trial update to a sample portfolio and prepare a cited landscape update using the same core | Later |
+| 4 | Work context and scheduled events | Match the active document, project and upcoming meeting, including changes to the meeting time | Local files |
+| 5 | Bounded investigation | Resume a checkpoint with its evidence, tool budget and deadline | Deterministic runner |
+| 6 | Workflow catalogue | Pause one workflow while another continues under its own access and approval rules | Local configuration |
+| 7 | Proactive suggestions | Recheck on a timer, suppress small changes and remember dismissals | Polling |
+| 8 | Document editing | Verify the exact target, apply an approved change once and reject stale approvals | Named PowerPoint field |
+| 9 | Feedback and evaluation | Replay decisions, count false alarms and missed changes, verify the saved edit | Local benchmark |
+| 10 | Pharmaceutical application | Match a public registry update to a sample portfolio and prepare a cited brief | First workflow |
 
-Each phase includes tests for source access, traceability and failure recovery. The first complete demonstration will replay the project review above with a spreadsheet, presentation and calendar event. A successful run catches the changed figure without prompting, proposes the correct slide edit, waits for the configured approval, leaves every other slide intact and records the outcome. Replaying the event must leave the presentation unchanged.
+### What comes next
 
-### Working timeline
-
-These are cumulative estimates from the end of Phase 3 for one full-time engineer working on a local prototype. The first demonstration uses sample data, one calendar format and one presentation format.
-
-| Target | Milestone |
-|---|---|
-| Week 1 | Phase 4 links a scheduled review to a project, a document and a changed figure. |
-| Weeks 2–3 | Phases 5–6 run bounded tasks and expose individual workflow controls. |
-| Weeks 4–6 | Phases 7–8 surface a useful correction, show a preview and apply an approved edit once. |
-| Weeks 7–8 | Phase 9 measures missed changes, false alarms, latency and edit accuracy on replayed scenarios. |
-| After the core demonstration | Phase 10 adds the first industry application. Its schedule depends on the selected workflow and data access. |
+The local alpha covers one end-to-end example. The next integration steps are to receive focus events from an editor, connect a calendar directly and test more document formats. The wider design also includes model-assisted reasoning and isolated worker processes. The existing scenarios provide a baseline for comparing any future model with the rules.
 
 ## Try the alpha
 
-Use Python 3.11 or later. Pydantic is the only direct runtime dependency. Run these commands in the repository root.
+Use Python 3.11 or later. The installer brings in Pydantic, python-pptx and lxml. Run these commands in the repository root.
 
 ```sh
 python -m pip install .
 python -m unittest discover -s tests -v
 ```
+
+## Run the demo
+
+Create a new directory with a two-slide PowerPoint file, a CSV, an active document event, a meeting tomorrow and a sample portfolio. The demo uses local files and fictional financial figures.
+
+```bash
+python -m opencortex.workflows --root atlas-demo sample
+python -m opencortex.workflows --root atlas-demo run
+```
+
+In a fresh workspace, run 1 proposes changing **120 to 135** on slide 2. Look at `atlas-demo/review.pptx` and the cited CSV cell before approving. Close the presentation before saving the edit. Run 2 shows a registry update with a link to the study.
+
+```bash
+python -m opencortex.workflows --root atlas-demo approve 1
+python -m opencortex.workflows --root atlas-demo accept 2
+python -m opencortex.workflows --root atlas-demo run
+python -m opencortex.workflows --root atlas-demo report
+```
+
+Open the deck again. The number is now 135. The second scan stays quiet. Use the IDs printed by `run` in an existing workspace. To review a proposal with different decimal formatting, use `approve 1 --replacement 135.00` in place of the first approval. The numeric value must match the evidence. Use `dismiss 1` to decline it.
+
+### Watch for changes
+
+```bash
+python -m opencortex.workflows --root atlas-demo run --watch 10
+```
+
+Change 135 to 160 in `atlas-demo/finance.csv`. Within the next polling cycle a proposal should appear in the terminal. The watcher runs while the process is open. Press Ctrl+C to stop it. Use `history --transitions` to inspect the checkpoints, proposal, reviewer and outcome. Run `run --steps 1` on new inputs to stop after the first checkpoint, then `run` to resume.
+
+### Connect a workspace
+
+Each entry in `workflows.json` has a unique name. Paths are relative to the workspace. Use a trusted, single-user directory. The runner reads the policy again on each poll and before writing.
+
+| Setting | Behaviour |
+|---|---|
+| `enabled` | Defaults to false. Set it separately for each workflow. |
+| `mode` | `suggest` records feedback only. `review` requires the configured local username. `automatic` allows the approved type of slide edit on each qualifying change. |
+| `source`, `project`, `field` | Match one file, an exact namespaced `identity_key` and a field in the graph. The sample reads `project:atlas` and `forecast`. |
+| `focus`, `calendar` | The focus file contains `{"document":"review.pptx"}`. The calendar file lists events with an ID, project, document and offset-aware start. Set `event_id` to use a timed event from a calendar JSON export with `items[].id` and `start.dateTime`. An editor or another local process supplies these files. |
+| `horizon_hours`, `minimum_delta` | The sample checks the next 48 hours and proposes changes of at least 5 in the source units. |
+| `deck`, `slide`, `shape` | Select a PPTX, a one-based slide number and a unique text box name from the PowerPoint Selection Pane. The box must contain a single plain numeric text run. |
+| `max_calls`, `timeout_seconds` | The two investigation steps gather evidence and compare values. The runner checks the deadline between steps. Waiting for human review is separate. |
+
+Each policy has its own graph directory under `.opencortex/`. This is application-level separation within one operating system account. The state directory contains source snapshots, decisions and a copy of the original deck in `run-<id>/before.pptx`. Keep it private. A change to the evidence, meeting, focus, policy or presentation can invalidate a proposal. The runner checks the saved bytes after replacing the deck and reconciles interrupted writes using the expected file digest.
+
+### Portfolio watchlist
+
+The offline example uses selected public fields from [ClinicalTrials.gov NCT03548935](https://clinicaltrials.gov/study/NCT03548935) and a fictional review date. The rule matches the exact NCT identifier in `portfolio.csv` and compares the registry posting date with the last review. The brief cites the study and reports its registry status. A newer posting alone says nothing about which field changed.
+
+For opt-in live checks, replace the `landscape` entry in `workflows.json` with the following object. The runner requests the public identifier from the [ClinicalTrials.gov v2 API](https://clinicaltrials.gov/data-about-studies/api-migration) and keeps the portfolio on the local machine. Use one rule per watched study. Choose either a local `source` or `refresh_minutes` of at least 60.
+
+```json
+{
+  "name": "landscape",
+  "kind": "trial",
+  "enabled": true,
+  "mode": "suggest",
+  "portfolio": "portfolio.csv",
+  "nct_id": "NCT03548935",
+  "refresh_minutes": 360
+}
+```
+
+### Evaluate the workflow
+
+```bash
+python -m opencortex.workflows benchmark
+```
+
+The benchmark creates a temporary workspace and checks six situations across both workflows. It expects three alerts and nine quiet outcomes. It also reopens the edited presentation, checks the value and replays the feedback history. These checks cover the supplied examples. Real-world accuracy needs a separate labelled dataset. The report counts elapsed time to proposal, workflow steps and external service charges. Time saved comes from optional reviewer input such as `--saved-seconds 45`.
+
+## Try the graph separately
 
 Start with a fresh sample folder and journal. These commands use a POSIX shell.
 

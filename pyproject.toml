@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opencortex"
-version = "0.1.0a2"
+version = "0.1.0a3"
 description = "Domain-independent, evidence-backed knowledge graphs for OpenCortex"
 readme = "README.md"
 classifiers = ["Development Status :: 3 - Alpha"]
 requires-python = ">=3.11"
 license = "MIT AND Apache-2.0"
 license-files = ["LICENSE", "THIRD_PARTY.md", "opencortex/_vendor/knowledge_graphs/LICENSE"]
-dependencies = ["pydantic>=2.7,<3"]
+dependencies = ["pydantic>=2.7,<3", "python-pptx>=1.0,<2", "lxml>=5,<7"]
 
 [tool.setuptools.packages.find]
 include = ["opencortex*"]
