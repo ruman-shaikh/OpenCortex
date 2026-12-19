@@ -25,13 +25,18 @@ from ._vendor.knowledge_graphs.validators import EvidenceRequiredValidator, Refe
 __all__ = [
     "Claim", "ConstructionBatch", "DocumentRef", "EntityCandidate", "Evidence", "EvidenceKind",
     "EvidenceRef", "GraphFact", "GraphResult", "PropertyGraph", "RelationCandidate", "SourceRecord",
-    "TextSpan", "build_graph", "cell_evidence", "load_source", "row_evidence", "span_evidence",
+    "TextSpan", "build_graph", "cell_evidence", "load_source", "row_evidence", "span_evidence", "supported_extensions",
 ]
 
 _LOADERS = {
     ".csv": CsvLoader, ".json": JsonLoader, ".eml": EmailLoader,
     ".md": TextLoader, ".markdown": TextLoader, ".txt": TextLoader,
 }
+
+
+def supported_extensions() -> frozenset[str]:
+    """File types handled by the local snapshot readers."""
+    return frozenset(_LOADERS)
 
 
 def load_source(path: str | Path) -> SourceRecord:
