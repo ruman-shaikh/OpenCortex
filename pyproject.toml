@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opencortex"
-version = "0.1.0a1"
+version = "0.1.0a2"
 description = "Domain-independent, evidence-backed knowledge graphs for OpenCortex"
 readme = "README.md"
 classifiers = ["Development Status :: 3 - Alpha"]

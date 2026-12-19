@@ -6,10 +6,12 @@ import json
 import math
 from pathlib import Path
 import sqlite3
+import sys
 import time
 
 from .connectors import Connector, FolderConnector, SQLiteConnector
 from .journal import Change, ChangeJournal
+from .store import GraphStore
 
 
 def _print(change: Change) -> None:
@@ -35,6 +37,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     table.add_argument("--key", required=True, help="Unique integer or text column")
     replay = commands.add_parser("events", help="Replay change summaries")
     replay.add_argument("--after", type=int, default=0, help="Last processed sequence")
+    index = commands.add_parser("index", help="Consume journal events and report extraction errors")
+    index.add_argument("--rebuild", action="store_true", help="Recreate the graph index from history")
+    graph = commands.add_parser("graph", help="Read a graph as JSON after indexing pending changes")
+    graph.add_argument("--valid-at", help="When the facts apply (ISO date or offset timestamp)")
+    graph.add_argument("--known-at", help="Only use information available at this instant")
+    graph.add_argument("--evidence", action="store_true", help="Print the evidence graph instead")
     args = parser.parse_args(argv)
 
     try:
@@ -42,6 +50,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.operation == "events":
             for event in journal.events(args.after):
                 _print(event)
+            return 0
+        if args.operation in ("index", "graph"):
+            store = GraphStore(journal)
+            count = store.index(rebuild=args.operation == "index" and args.rebuild)
+            errors = store.errors()
+            if args.operation == "index":
+                print(json.dumps({"consumed": count, "errors": errors}))
+            else:
+                if errors:
+                    print("Journal contains rejected revisions. Run index for details.", file=sys.stderr)
+                result = store.graph(valid_at=args.valid_at, known_at=args.known_at)
+                print((result.evidence_graph if args.evidence else result.graph).to_json())
             return 0
         if args.watch is not None and (not math.isfinite(args.watch) or args.watch <= 0):
             parser.error("--watch requires a positive, finite interval")
@@ -51,8 +71,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             connector = SQLiteConnector(args.path, args.table, args.key)
         while True:
-            for event in journal.sync(args.name, connector):
+            changes = journal.sync(args.name, connector)
+            store = GraphStore(journal)
+            store.index()
+            errors = store.errors()
+            for event in changes:
                 _print(event)
+                if event.sequence in errors:
+                    print(f"Graph skipped event {event.sequence}. Run index for details.", file=sys.stderr)
             if args.watch is None:
                 return 0
             time.sleep(args.watch)

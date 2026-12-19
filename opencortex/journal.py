@@ -71,7 +71,9 @@ class ChangeJournal:
             tables = {row[0] for row in db.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*'"
             )}
-            if tables and tables != {"oc_events", "oc_inventory", "oc_sources"}:
+            required = {"oc_events", "oc_inventory", "oc_sources"}
+            graph_tables = {"oc_projection", "oc_versions", "oc_assertions"}
+            if tables and (not required <= tables or tables - required - graph_tables):
                 raise ValueError("Journal path contains an unrelated database")
             if not tables:
                 db.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA + "COMMIT;")
@@ -137,19 +139,24 @@ class ChangeJournal:
     def events(self, after: int = 0) -> Iterator[Change]:
         """Replay committed changes in order, strictly after a consumer's last sequence."""
         with closing(self._connect()) as db:
-            # Freeze the upper bound for this replay, but release read locks
-            # between pages so a consumer can synchronise while it is running.
-            end = db.execute("SELECT max(sequence) FROM oc_events").fetchone()[0]
-            while end is not None and after < end:
-                rows = db.execute(
-                    """SELECT sequence, source, key, kind, observed_at, previous_revision,
-                              revision, snapshot FROM oc_events
-                       WHERE sequence > ? AND sequence <= ? ORDER BY sequence LIMIT 64""",
-                    (after, end),
-                ).fetchall()
-                if not rows:
-                    return
-                for row in rows:
-                    snapshot = SourceRecord.model_validate_json(row[-1]) if row[-1] is not None else None
-                    yield Change(*row[:-1], snapshot)
-                after = rows[-1][0]
+            yield from self._read_events(db, after)
+
+    @staticmethod
+    def _read_events(db: sqlite3.Connection, after: int) -> Iterator[Change]:
+        """Share the caller's transaction when rebuilding the graph."""
+        # Freeze the upper bound for this replay, but release read locks
+        # between pages so a consumer can synchronise while it is running.
+        end = db.execute("SELECT max(sequence) FROM oc_events").fetchone()[0]
+        while end is not None and after < end:
+            rows = db.execute(
+                """SELECT sequence, source, key, kind, observed_at, previous_revision,
+                          revision, snapshot FROM oc_events
+                   WHERE sequence > ? AND sequence <= ? ORDER BY sequence LIMIT 64""",
+                (after, end),
+            ).fetchall()
+            if not rows:
+                return
+            for row in rows:
+                snapshot = SourceRecord.model_validate_json(row[-1]) if row[-1] is not None else None
+                yield Change(*row[:-1], snapshot)
+            after = rows[-1][0]
