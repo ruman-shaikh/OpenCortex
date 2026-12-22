@@ -31,3 +31,14 @@ Each arrow maps unchanged lines from the upstream file on the left to the corres
 | [`evidence_graph.py`](opencortex/_vendor/knowledge_graphs/evidence_graph.py) | [`capabilities/provenance_versioning/evidence_graph.py`](https://github.com/swaroop-kaza/knowledge_graphs/blob/62088ee71e034556dc54f51e0e137c573231d7d3/src/knowledge_graphs/capabilities/provenance_versioning/evidence_graph.py) | [1–4](https://github.com/swaroop-kaza/knowledge_graphs/blob/62088ee71e034556dc54f51e0e137c573231d7d3/src/knowledge_graphs/capabilities/provenance_versioning/evidence_graph.py#L1-L4) → [6–9](opencortex/_vendor/knowledge_graphs/evidence_graph.py#L6-L9), [8–14](https://github.com/swaroop-kaza/knowledge_graphs/blob/62088ee71e034556dc54f51e0e137c573231d7d3/src/knowledge_graphs/capabilities/provenance_versioning/evidence_graph.py#L8-L14) → [12–18](opencortex/_vendor/knowledge_graphs/evidence_graph.py#L12-L18), [27–169](https://github.com/swaroop-kaza/knowledge_graphs/blob/62088ee71e034556dc54f51e0e137c573231d7d3/src/knowledge_graphs/capabilities/provenance_versioning/evidence_graph.py#L27-L169) → [22–164](opencortex/_vendor/knowledge_graphs/evidence_graph.py#L22-L164) | Use relative imports and remove registry wiring. |
 
 For each future import, record the upstream commit, source file, excerpt and changes here. Keep the licence, original notices and a change notice on each adapted file.
+
+## Dataset profiling helpers
+
+[profiling.py](opencortex/_vendor/knowledge_graphs/profiling.py) adapts Swaroop Kaza's
+[construction_pipeline/profiling.py](https://github.com/swaroop-kaza/knowledge_graphs/blob/f970cc6f9264a2b9b64e1c1a576f058d318b04f1/src/knowledge_graphs/capabilities/construction_pipeline/profiling.py)
+at revision `f970cc6f9264a2b9b64e1c1a576f058d318b04f1`.
+Upstream lines 20, 26–30, 261–279, 286–297 and 346–361 are retained in order
+under Apache 2.0. The licence matches the vendored copy and this revision
+has no separate NOTICE. Added a change notice, reduced imports and kept only
+the scoring helpers in the class. OpenCortex supplies snapshot preparation,
+routing and extraction.

@@ -39,6 +39,7 @@ WITH candidates AS (
     ) AS rank
     FROM oc_versions v JOIN oc_projection p USING(sequence)
     WHERE v.starts <= :valid AND p.observed <= :known
+      {scope}
 )
 SELECT a.sequence, a.fact
 FROM candidates v JOIN oc_assertions a USING(sequence, subject)
@@ -50,17 +51,17 @@ ORDER BY a.sequence, a.subject, a.predicate
 class GraphStore:
     """Store assertion edges and retain their journal links for exact replay."""
 
-    def __init__(self, journal: ChangeJournal):
+    def __init__(self, journal: ChangeJournal, *, extractor=None):
+        self.extractor = extractor
         self.journal = journal
         with closing(journal._connect()) as db:
             db.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA + "COMMIT;")
 
-    @staticmethod
-    def _apply(db: sqlite3.Connection, event: Change) -> None:
+    def _apply(self, db: sqlite3.Connection, event: Change) -> None:
         seq = event.sequence
         observed = instant(event.observed_at)
         try:
-            records = extract(event)
+            records = (self.extractor or extract)(event)
         except ValueError as exc:
             # Preserve the previous good projection. A bad item must never be
             # interpreted as an empty collection or block unrelated updates.
@@ -108,6 +109,17 @@ class GraphStore:
         with closing(self.journal._connect()) as db:
             return dict(db.execute("SELECT sequence, error FROM oc_projection WHERE error IS NOT NULL"))
 
+    @staticmethod
+    def scoped_facts(db, sources, valid, known):
+        """Restrict the as-of view before materialising any fact for research."""
+        params = {f"s{i}": name for i, name in enumerate(sorted(sources))}
+        if not params:
+            return
+        placeholders = ",".join(":" + key for key in params)
+        sql = _AS_OF.format(scope=f"AND v.source IN ({placeholders})")
+        for _, payload in db.execute(sql, dict(params, valid=valid, known=known)):
+            yield GraphFact.model_validate_json(payload)
+
     def graph(self, *, valid_at: str | datetime | None = None,
               known_at: str | datetime | None = None) -> GraphResult:
         """Read the last committed index at two independent instants (both default to now)."""
@@ -120,7 +132,7 @@ class GraphStore:
         with closing(self.journal._connect()) as db:
             db.execute("BEGIN")
             last = None
-            for seq, payload in db.execute(_AS_OF, params):
+            for seq, payload in db.execute(_AS_OF.format(scope=""), params):
                 if seq != last:
                     snapshot, = db.execute(
                         "SELECT snapshot FROM oc_events WHERE sequence=?", (seq,)

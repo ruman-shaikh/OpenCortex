@@ -72,7 +72,8 @@ class ChangeJournal:
                 "SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*'"
             )}
             required = {"oc_events", "oc_inventory", "oc_sources"}
-            graph_tables = {"oc_projection", "oc_versions", "oc_assertions"}
+            graph_tables = {"oc_projection", "oc_versions", "oc_assertions",
+                            "oc_initialized", "oc_runs", "oc_reviews"}
             if tables and (not required <= tables or tables - required - graph_tables):
                 raise ValueError("Journal path contains an unrelated database")
             if not tables:

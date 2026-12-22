@@ -7,13 +7,15 @@ Suppose you have a project review tomorrow. You prepared the presentation last w
 
 OpenCortex checks the figure in the background. You tell it which field and slide to watch. When the figure changes, it shows you the old and new values, the evidence and the proposed edit before the meeting. You decide whether it can suggest the change, ask for approval or apply it automatically.
 
-[Run the demo](#run-the-demo) · [Install](#try-the-alpha) · [Design](#design) · [Implementation plan](#implementation-plan) · [Credits](#credits-and-licensing)
+[Discover related changes](#discover-related-changes) · [Run the demo](#run-the-demo) · [Install](#try-the-alpha) · [Design](#design) · [Implementation plan](#implementation-plan) · [Credits](#credits-and-licensing)
 
 ## What works today
 
 The local alpha (0.1.0a3) reads files and SQLite tables, extracts facts from fields, checks their evidence and stores the graph in SQLite. You can ask what applied on a given date and what the team had learned by then. Each answer links back to a source snapshot.
 
 Two workflows run on a CPU using explicit rules. One checks a PowerPoint figure against a project forecast. The other checks whether a public trial record has been updated since a portfolio review. Both use the same journal, graph, workflow controls and decision history. All comparisons and edits are deterministic. The alpha runs without a language model, API key or GPU.
+
+The [research monitor](#discover-related-changes) also discovers connections between changed documents and records through shared identifiers. It produces cited suggestions without a configured destination.
 
 ## Design
 
@@ -87,10 +89,11 @@ The local operator enables each task independently in `workflows.json`. Presenta
 | 8 | Document editing | Verify the exact target, apply an approved change once and reject stale approvals | Named PowerPoint field |
 | 9 | Feedback and evaluation | Replay decisions, count false alarms and missed changes, verify the saved edit | Local benchmark |
 | 10 | Pharmaceutical application | Match a public registry update to a sample portfolio and prepare a cited brief | First workflow |
+| 11 | Contextual research | Follow a change from a brief through a directory to a database and back | Deterministic local discovery |
 
 ### What comes next
 
-The local alpha covers one end-to-end example. The next integration steps are to receive focus events from an editor, connect a calendar directly and test more document formats. The wider design also includes model-assisted reasoning and isolated worker processes. The existing scenarios provide a baseline for comparing any future model with the rules.
+The next integration steps are to receive focus events from an editor, connect a calendar directly and test more document formats. The wider design also includes model-assisted reasoning and isolated worker processes. The existing scenarios provide a baseline for comparing any future model with the rules.
 
 ## Try the alpha
 
@@ -100,6 +103,54 @@ Use Python 3.11 or later. The installer brings in Pydantic, python-pptx and lxml
 python -m pip install .
 python -m unittest discover -s tests -v
 ```
+
+## Discover related changes
+
+Run both directions of the same investigation on a CPU with temporary local data.
+
+```bash
+python -m opencortex.research_demo
+```
+
+1. Someone adds a June launch for PX-42 to a Markdown brief. A nested JSON directory links PX-42 to supplier V17. A SQLite order reports July delivery. The monitor suggests reviewing the delay.
+2. The delivery changes from July to August. The order now starts the investigation. Following V17 back through PX-42 finds the June launch in the brief.
+
+The [demo](opencortex/research_demo.py) prints the source, item and journal sequence for every hop. Neither direction specifies a destination file, field or slide. The dates illustrate why a person might care. The deterministic agent finds the connection and quotes the evidence. It does not infer that the launch must slip.
+
+### Connect local sources
+
+Use a dedicated research database outside monitored directories. Replace the example paths and table details with your own. The first poll establishes a baseline. Leave the process running for inactivity and interval checks.
+
+```python
+from pathlib import Path
+from opencortex.connectors import FolderConnector, PresentationConnector, SQLiteConnector
+from opencortex.research import Monitor, Source, Trigger
+
+monitor = Monitor(Path(".opencortex/research.db"), {
+    "slides": Source(PresentationConnector(Path("review.pptx")),
+                     Trigger(minimum=12, idle_seconds=300, intent="delivery")),
+    "directory": Source(FolderConnector(Path("directory"))),
+    "orders": Source(SQLiteConnector(Path("operations.db"), "orders", "id"),
+                     Trigger(interval_seconds=3600, intent="launch")),
+}, can_decide=True)
+
+for number in monitor.watch(30):
+    review = next(r for r in monitor.reviews() if r["id"] == number)
+    print(number, review["message"], review["trail"]["links"])
+```
+
+For a single poll call `monitor.tick()`. It returns new review IDs. Inspect
+`list(monitor.reviews())` after restarting with the same configuration.
+Each trail contains the prior sequence, changes, intent, connecting identifiers,
+facts and citations. Use `monitor.decide(number, "dismiss", "Already covered")`
+or `monitor.decide(number, "accept")` once per review. Decisions record feedback
+only. Editing still requires a separate workflow with its own permissions.
+
+- **Access.** Include only sources the user permits. A source without a trigger supplies context only. Omitting a source excludes it from scans, retrieval and reviews that cite it. Decisions require `can_decide=True`. These are local application controls. The database retains historical content in plaintext. Protect the file and use separate databases for different users. Connectors, extractors and backends run as trusted Python code.
+- **Versions and triggers.** The journal retains each observed snapshot. PowerPoint snapshots contain top-level text shapes per stable slide ID. They exclude images, notes, grouped text, tables and formatting. The monitor compares extracted values with the last processed revision per item. It sums changed characters using matching blocks, so several small edits can cross `minimum` together. Inactivity means time since the last observed change to that item. The optional interval also checks unchanged items after the idle period. Deletion retires the item. Polling cannot observe unsaved work or distinguish reading from being away.
+- **Construction.** The [router](opencortex/pipelines.py) profiles each snapshot using selected [Swaroop Kaza helpers](THIRD_PARTY.md#dataset-profiling-helpers). It preserves labelled fields, cites prose lines by span, expands nested objects and arrays with parent evidence, and maps table cells directly. Pass `router=Router({"orders": extractor})` from `opencortex.pipelines` to override a source. An extractor takes a journal change and returns evidence-backed `Record` objects as in `opencortex.extraction.extract`. Use a fresh state file when changing pipelines. The existing sync CLI uses its own explicit-field projection.
+- **Research.** `monitor.contexts(valid_at=..., known_at=...)` exposes the permitted bitemporal view. The [research agent](opencortex/retrieval.py) follows explicit shared identities, JSON references and exact uppercase codes containing digits. It favours identifiers in changed facts, falling back to the subject's context. Breadth-first search visits up to 64 neighbours per root with two hops by default. Codes are retrieval hints and may collide. They never merge entities.
+- **Reasoning.** The default backend ranks possible conflicts on shared subjects, intent word overlap and shorter paths. It can stay quiet and emits at most one review per item per poll. A path with identical revisions cannot issue twice. Supply `backend=` with a `recommend(trail, intent)` method returning a priority and message or `None` to abstain. Feedback is retained for evaluation. It does not train a model. General semantic matching, live model inference and editor activity signals remain future work.
 
 ## Run the demo
 

@@ -110,3 +110,43 @@ class SQLiteConnector:
                     [row], source_type="sqlite", source_name=f"{self.scope}/{item_id}",
                     metadata={"table": self.table, "key_column": self.key_column, "key": key},
                 )
+
+
+@dataclass(frozen=True)
+class PresentationConnector:
+    """Snapshot ordinary slide text by stable slide ID, independent of display order."""
+
+    path: Path
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "path", Path(self.path).resolve())
+
+    @property
+    def scope(self) -> str:
+        return "slide-text:" + self.path.as_uri()
+
+    def scan(self) -> Iterator[tuple[str, SourceRecord]]:
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        from pptx import Presentation
+
+        before = self.path.stat()
+        if not stat.S_ISREG(before.st_mode) or before.st_size > 128 << 20:
+            raise ValueError("Expected a local presentation up to 128 MiB")
+        data = self.path.read_bytes()
+        after = self.path.stat()
+        if not os.path.samestat(before, after) or before.st_ctime_ns != after.st_ctime_ns:
+            raise OSError("Presentation changed during scan")
+        with ZipFile(BytesIO(data)) as archive:
+            parts = archive.infolist()
+            if len(parts) != len(set(archive.namelist())) or sum(p.file_size for p in parts) > 128 << 20:
+                raise ValueError("Ambiguous or oversized presentation")
+        for slide in Presentation(BytesIO(data)).slides:
+            key = str(slide.slide_id)
+            row = {f"shape {shape.shape_id}": shape.text for shape in slide.shapes
+                   if shape.has_text_frame and shape.text.strip()}
+            yield key, SourceRecord.from_rows(
+                [row], source_type="pptx", source_name=f"{self.scope}#{key}",
+                metadata={"slide_id": slide.slide_id},
+            )

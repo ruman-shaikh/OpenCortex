@@ -101,7 +101,7 @@ def _target(value) -> tuple[str, dict]:
     return text, {"rdf_object_type": "literal", "rdf_datatype": type(value).__name__}
 
 
-def extract(event: Change) -> list[Record]:
+def extract(event: Change, *, rows=_rows, technique="explicit_fields") -> list[Record]:
     """Extract a complete document or table snapshot. Reject ambiguous row identity."""
     source = event.snapshot
     if source is None:
@@ -110,7 +110,7 @@ def extract(event: Change) -> list[Record]:
     captured = datetime.fromisoformat(observed)
     records = []
     seen = set()
-    for index, (row, refs) in enumerate(_rows(source)):
+    for index, (row, refs) in enumerate(rows(source)):
         subject = _subject(event, row, index)
         if subject in seen:
             raise ValueError("Duplicate subject in one snapshot")
@@ -135,7 +135,7 @@ def extract(event: Change) -> list[Record]:
             fact = GraphFact.build(
                 subject=subject, predicate=field, object=target,
                 properties=properties, evidence=list(support.values()),
-                extractor_name="opencortex.fields.v1", technique="explicit_fields",
+                extractor_name="opencortex.fields.v1", technique=technique,
                 provenance_metadata={"collection": event.source, "key": event.key,
                                      "sequence": event.sequence, "effective_from": start,
                                      "effective_to": end, "recorded_at": observed},
